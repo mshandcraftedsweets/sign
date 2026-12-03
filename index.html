@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Your order · MS Handcrafted Sweets</title>
+<!-- MS Handcrafted Sweets customer approval and handoff page, off Google (Order Hub script 9.2, Dec 2, 2026).
+     Same page as Approval.html in the Order Hub script; the only change is how it reaches the Hub:
+     it sends {fn, arg} to the Hub's doPost instead of google.script.run. No customer data lives in this file. -->
+<style>
+  :root{--ink:#1e1b24;--muted:#6f6475;--line:#e4d9f2;--accent:#a58fd0;--deep:#5b3f99;--bg:#faf8fc;--ok:#2e7d4f;--okbg:#e3f3e8;--err:#b3261e;--errbg:#fde7e5}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+  .w{max-width:520px;margin:0 auto;padding:20px 16px 48px}
+  h1{font:600 22px/1.25 Georgia,"Playfair Display",serif;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 16px;font-size:14px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 12px}
+  .card h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+  ul{margin:0;padding-left:18px}
+  li{margin:2px 0}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+  .row.t{font-weight:700;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+  .opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;cursor:pointer}
+  .opt.on{border-color:var(--deep);background:#f4effc}
+  .opt input{margin-top:3px;width:20px;height:20px;accent-color:var(--deep);flex:0 0 auto}
+  label.f{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 6px}
+  input[type=text]{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+  input[type=text]:focus{outline:2px solid var(--line);border-color:var(--deep)}
+  canvas{width:100%;height:150px;border:1.5px dashed var(--accent);border-radius:12px;background:#fff;touch-action:none;display:block}
+  .small{font-size:13px;color:var(--muted)}
+  .stmt{font-weight:600;margin:0 0 4px}
+  .btn{display:block;width:100%;border:0;border-radius:999px;background:var(--ink);color:#fff;font-weight:600;font-size:16px;padding:16px;margin-top:14px;cursor:pointer;text-align:center;text-decoration:none}
+  .btn:disabled{opacity:.5}
+  .link{background:none;border:0;color:var(--deep);font:inherit;font-size:14px;padding:6px 0;cursor:pointer;text-decoration:underline}
+  .note{border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
+  .note.ok{background:var(--okbg);color:var(--ok)}
+  .note.err{background:var(--errbg);color:var(--err)}
+  .amt{font:700 30px/1.2 Georgia,serif;margin:2px 0 4px}
+  .copy{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0}
+  .copy b{font-size:17px;word-break:break-all}
+  .hide{display:none}
+  .agree{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-weight:600;cursor:pointer}
+  .agree input{width:22px;height:22px;accent-color:var(--deep);flex:0 0 auto;margin:1px 0 0}
+  ul.terms{margin:0 0 6px 32px;padding-left:16px;font-size:13px;color:var(--muted)}
+  .step{font:600 20px/1.3 Georgia,"Playfair Display",serif;margin:0 0 6px}
+  .heads{font-weight:600;margin:14px 0 0;padding:10px 12px;border-radius:10px;background:#f4effc;font-size:14px}
+</style>
+</head>
+<body>
+<div class="w" id="app"><p class="sub">Loading your order…</p></div>
+<script>
+// The Order Hub's customer page deployment (runs as the business owner, open to anyone). It only answers
+// getApproval, submitApproval and submitHandoff, and each order opens only with its own private code.
+var API = 'https://script.google.com/macros/s/AKfycbzFUgzqwXnxjFmw17igfQFVImN47a44-vdUIwhdzYcZNeVPj8sEe9D8-XB8-pp-QkUiqQ/exec';
+var CODE = (function(){ var m = /[?&]a=([0-9a-f]{40})(?:&|$)/.exec(location.search); return m ? m[1] : ''; })();
+var D = null, CHOICE = '', PAD = null, STATEMENT = '';
+function $(id){ return document.getElementById(id); }
+function money(n){ return '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2); }
+function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function addRow(box, a, b, strong){ var r = el('div', 'row' + (strong ? ' t' : '')); r.appendChild(el('span', '', a)); r.appendChild(el('span', '', b)); box.appendChild(r); }
+// Plain-text POST, so no Google sign-in and no preflight; the Hub answers with JSON.
+function run(fn, arg){
+  return fetch(API, { method: 'POST', body: JSON.stringify({ fn: fn, arg: arg }) })
+    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+}
+
+function fail(msg){ var a = $('app'); a.innerHTML = ''; a.appendChild(el('h1', '', 'MS Handcrafted Sweets')); a.appendChild(el('div', 'note err', msg)); }
+
+function boot(){
+  if (!CODE) return fail('This approval link is not complete. Please ask MS Handcrafted Sweets to send it again.');
+  run('getApproval', CODE).then(function(r){
+    if (!r || !r.ok) return fail(r && r.message ? r.message : 'Something went wrong. Please try again in a minute.');
+    D = r; render();
+  }).catch(function(){ fail('We could not load your order. Check your connection and try again.'); });
+}
+
+function render(){
+  if (D.mode === 'handoff') return renderHandoff(); // version 8.7
+  var o = D.order, a = $('app'); a.innerHTML = '';
+  a.appendChild(el('h1', '', o.approvedAt ? 'Your order with ' + D.business : 'Review and approve your order'));
+  a.appendChild(el('p', 'sub', o.id));
+  var c = el('div', 'card'); c.appendChild(el('h2', '', 'Your order'));
+  var ul = el('ul'); o.items.forEach(function(it){ ul.appendChild(el('li', '', it)); }); c.appendChild(ul);
+  c.appendChild(el('p', 'small', 'Needed by ' + o.neededBy + (o.time ? ', ' + o.time : '') + ' · ' + (o.delivery ? 'Delivery to ' + o.address : 'Pickup')));
+  a.appendChild(c);
+  var t = el('div', 'card'); t.appendChild(el('h2', '', 'Total'));
+  addRow(t, 'Treats', money(o.treats));
+  if (o.extras > 0) addRow(t, 'Custom design / extras', money(o.extras));
+  if (o.rush > 0) addRow(t, 'Rush fee', money(o.rush));
+  if (o.delivery) addRow(t, 'Delivery', o.delFee > 0 ? money(o.delFee) : 'Free');
+  addRow(t, 'Total', money(o.total), true);
+  if (!o.approvedAt && !o.paidOnCall && o.deposit > 0) addRow(t, 'Deposit to hold your date', money(o.deposit));
+  a.appendChild(t);
+  if (o.approvedAt) return renderDone();
+
+  var word = o.delivery ? 'delivery' : 'pickup';
+  var p = el('div', 'card');
+  if (o.paidOnCall) {
+    var left = Math.max(0, Math.round((o.total - o.paidOnCall.amount) * 100) / 100);
+    p.appendChild(el('h2', '', 'Your payment'));
+    p.appendChild(el('p', '', 'You paid ' + money(o.paidOnCall.amount) + ' by ' + o.paidOnCall.method + ' on the call.'));
+    CHOICE = 'paid';
+    STATEMENT = 'I confirm I paid ' + money(o.paidOnCall.amount) + ' by ' + o.paidOnCall.method + ' and approve it as my ' +
+      (left > 0.004 ? 'deposit. My ' + money(left) + ' balance is due at ' + word + '.' : 'payment in full.');
+  } else {
+    p.appendChild(el('h2', '', 'Choose how you\'d like to pay'));
+    if (o.deposit > 0) addOpt(p, 'deposit', money(o.deposit) + ' deposit now', money(o.total - o.deposit) + ' at ' + word);
+    addOpt(p, 'full', money(o.total) + ' in full now', 'Nothing due at ' + word);
+    if (!(o.deposit > 0)) { CHOICE = 'full'; var only = p.querySelector('input'); if (only) { only.checked = true; only.parentNode.classList.add('on'); } }
+  }
+  a.appendChild(p);
+
+  var s = el('div', 'card'); s.appendChild(el('h2', '', 'Approve & sign'));
+  var ag = el('div'); ag.id = 'agree'; s.appendChild(ag);
+  s.appendChild(el('label', 'f', 'Type your name'));
+  var nm = document.createElement('input'); nm.type = 'text'; nm.id = 'nm'; nm.autocomplete = 'name'; nm.placeholder = 'First and last name'; s.appendChild(nm);
+  // Version 9.0 (wording approved by Joseph, Nov 15, 2026): say before signing that paying comes next.
+  if (!o.paidOnCall) s.appendChild(el('p', 'heads', 'After you sign, you\'ll send your payment with Cash App or Zelle.'));
+  s.appendChild(el('label', 'f', 'Sign with your finger'));
+  var cv = document.createElement('canvas'); cv.id = 'pad'; s.appendChild(cv);
+  var clr = el('button', 'link', 'Clear signature'); clr.type = 'button'; clr.onclick = function(){ PAD.clear(); }; s.appendChild(clr);
+  var err = el('div', 'note err hide'); err.id = 'err'; s.appendChild(err);
+  var b = el('button', 'btn', o.paidOnCall ? 'Approve' : 'Approve & pay'); b.id = 'go'; b.type = 'button'; b.onclick = submit; s.appendChild(b);
+  a.appendChild(s);
+  PAD = makePad(cv);
+  updateStatement();
+}
+
+function addOpt(box, v, a, b){
+  var lab = el('label', 'opt');
+  var r = document.createElement('input'); r.type = 'radio'; r.name = 'pay'; r.value = v;
+  r.onchange = function(){ CHOICE = v; Array.prototype.forEach.call(document.querySelectorAll('.opt'), function(x){ x.classList.toggle('on', x === lab); }); updateStatement(); };
+  var t = el('div'); t.appendChild(el('b', '', a)); t.appendChild(el('div', 'small', b));
+  lab.appendChild(r); lab.appendChild(t); box.appendChild(lab);
+}
+
+// Version 8.7 (Joseph, Nov 13, 2026): the customer ticks each line; line 3 follows their choice or what they paid on the call.
+function updateStatement(){
+  var box = $('agree'); box.innerHTML = '';
+  var lines = D.lines ? (D.order.paidOnCall ? D.lines.paid : D.lines[CHOICE]) : null;
+  if (!lines) { box.appendChild(el('p', 'stmt', 'Choose how you\'d like to pay above, then agree and sign here.')); return; }
+  lines.forEach(function(t, i){
+    addAgree(box, t);
+    if (i === 1) { var tl = el('ul', 'terms'); D.terms.forEach(function(x){ tl.appendChild(el('li', '', x)); }); box.appendChild(tl); }
+  });
+}
+function addAgree(box, t){
+  var lab = el('label', 'agree'); var c = document.createElement('input'); c.type = 'checkbox'; c.className = 'ag';
+  lab.appendChild(c); lab.appendChild(el('span', '', t)); box.appendChild(lab);
+}
+function allAgreed(){
+  var c = document.querySelectorAll('#agree input.ag'); if (!c.length) return false;
+  for (var i = 0; i < c.length; i++) if (!c[i].checked) return false;
+  return true;
+}
+
+function showErr(t){ var e = $('err'); e.textContent = t; e.classList.remove('hide'); }
+
+function submit(){
+  var errs = [];
+  if (!CHOICE) errs.push('Choose how you\'d like to pay.');
+  else if (!allAgreed()) errs.push('Tick each line to agree.');
+  var nm = $('nm').value.trim(); if (nm.length < 2) errs.push('Type your name.');
+  if (PAD.empty()) errs.push('Sign in the box with your finger.');
+  if (errs.length) return showErr(errs.join(' '));
+  $('err').classList.add('hide');
+  var b = $('go'), label = b.textContent; b.disabled = true; b.textContent = 'Saving…';
+  run('submitApproval', { code: CODE, choice: CHOICE, agreed: true, name: nm, signature: PAD.data(), total: D.order.total }).then(function(r){
+    if (!r || !r.ok) { b.disabled = false; b.textContent = label; return showErr(((r && r.errors) || ['Something went wrong.']).join(' ')); }
+    D = r; render(); window.scrollTo(0, 0);
+  }).catch(function(){ b.disabled = false; b.textContent = label; showErr('That didn\'t go through. Check your connection and tap again.'); });
+}
+
+function renderDone(){
+  var o = D.order, a = $('app');
+  var c = el('div', 'card');
+  c.appendChild(el('div', 'note ok', 'Approved ✓ ' + o.approvedAt + (o.approvedBy ? ' · signed by ' + o.approvedBy : '')));
+  if (o.approvedPayment) c.appendChild(el('p', 'small', 'You approved: ' + o.approvedPayment + '.'));
+  a.appendChild(c);
+  if (D.pay) {
+    // Version 9.0 (wording approved by Joseph, Nov 15, 2026): the next step, said plainly.
+    var full = D.pay.amount >= o.total - 0.004;
+    var p = el('div', 'card');
+    p.appendChild(el('div', 'step', 'Last step: send your ' + money(D.pay.amount) + (full ? ' total' : ' deposit')));
+    p.appendChild(el('p', '', 'Tap Cash App or Zelle below. Use your order number, ' + o.id + ', as the memo.'));
+    p.appendChild(el('div', 'amt', money(D.pay.amount)));
+    var ca = el('a', 'btn', 'Pay with Cash App'); ca.href = D.pay.cashUrl; ca.target = '_blank'; ca.rel = 'noopener'; p.appendChild(ca);
+    p.appendChild(el('p', 'small', 'Cash App: ' + D.pay.cashtag + '. Check that the amount says ' + money(D.pay.amount) + ' before you send.'));
+    p.appendChild(el('h2', '', 'Or pay with Zelle'));
+    copyRow(p, 'Send to', D.pay.zelle);
+    copyRow(p, 'Amount', money(D.pay.amount));
+    copyRow(p, 'Memo', D.pay.memo);
+    p.appendChild(el('p', 'small', 'We\'ll hold your date as soon as we see your payment. Your confirmation email comes then.'));
+    a.appendChild(p);
+  } else {
+    a.appendChild(el('div', 'note ok', o.status === 'New' ? 'Thank you! We\'ll email your order confirmation shortly.' : o.status === 'Confirmed' ? 'Thank you! Your order is confirmed. Your confirmation email is on its way.' : 'Thank you! Your order is ' + o.status.toLowerCase() + '.'));
+  }
+  a.appendChild(el('p', 'small', 'Questions? Email ' + D.email + '.'));
+}
+
+// ---------- Version 8.7 (wording approved by Joseph, Nov 13, 2026): the handoff, signed on the customer's own phone ----------
+function renderHandoff(){
+  var o = D.order, h = D.handoff, a = $('app'); a.innerHTML = '';
+  a.appendChild(el('h1', '', 'Your order is ready'));
+  a.appendChild(el('p', 'sub', D.business + ' · ' + o.id));
+  var c = el('div', 'card'); c.appendChild(el('h2', '', 'Your order'));
+  var ul = el('ul'); o.items.forEach(function(it){ ul.appendChild(el('li', '', it)); }); c.appendChild(ul);
+  a.appendChild(c);
+  var t = el('div', 'card'); t.appendChild(el('h2', '', 'Total'));
+  addRow(t, 'Order total', money(o.total));
+  addRow(t, 'Paid so far', money(o.paid));
+  addRow(t, 'Balance due', money(Math.max(0, o.balance)), true);
+  a.appendChild(t);
+  if (h.signedBy) return renderHandoffDone();
+  var s = el('div', 'card'); s.appendChild(el('h2', '', 'Sign for your order'));
+  var ag = el('div'); ag.id = 'agree'; h.lines.forEach(function(x){ addAgree(ag, x); }); s.appendChild(ag);
+  s.appendChild(el('label', 'f', 'Type your name'));
+  var nm = document.createElement('input'); nm.type = 'text'; nm.id = 'nm'; nm.autocomplete = 'name'; nm.placeholder = 'First and last name'; s.appendChild(nm);
+  s.appendChild(el('label', 'f', 'Sign with your finger'));
+  var cv = document.createElement('canvas'); cv.id = 'pad'; s.appendChild(cv);
+  var clr = el('button', 'link', 'Clear signature'); clr.type = 'button'; clr.onclick = function(){ PAD.clear(); }; s.appendChild(clr);
+  var err = el('div', 'note err hide'); err.id = 'err'; s.appendChild(err);
+  var b = el('button', 'btn', 'Sign'); b.id = 'go'; b.type = 'button'; b.onclick = submitHandoffSign; s.appendChild(b);
+  a.appendChild(s);
+  PAD = makePad(cv);
+}
+function renderHandoffDone(){
+  var o = D.order, h = D.handoff, a = $('app');
+  var c = el('div', 'card'); c.appendChild(el('div', 'note ok', 'Signed ✓ ' + h.signedAt + ' · ' + h.signedBy)); a.appendChild(c);
+  if (D.pay) {
+    var p = el('div', 'card'); p.appendChild(el('h2', '', 'Pay your ' + money(D.pay.amount) + ' balance'));
+    var ca = el('a', 'btn', 'Pay with Cash App'); ca.href = D.pay.cashUrl; ca.target = '_blank'; ca.rel = 'noopener'; p.appendChild(ca);
+    p.appendChild(el('p', 'small', 'Cash App: ' + D.pay.cashtag + '. Check that the amount says ' + money(D.pay.amount) + ' before you send.'));
+    p.appendChild(el('h2', '', 'Or pay with Zelle'));
+    copyRow(p, 'Send to', D.pay.zelle);
+    copyRow(p, 'Amount', money(D.pay.amount));
+    copyRow(p, 'Memo', D.pay.memo);
+    p.appendChild(el('p', 'small', 'Your order is complete once we see your payment. Your receipt will come by email.'));
+    a.appendChild(p);
+  } else {
+    a.appendChild(el('div', 'note ok', o.status === 'Completed' ? 'Thank you! Your order is complete. Your receipt is on its way to your email.' : 'Thank you!'));
+  }
+  a.appendChild(el('p', 'small', 'Questions? Email ' + D.email + '.'));
+}
+function submitHandoffSign(){
+  var errs = [];
+  if (!allAgreed()) errs.push('Tick each line to agree.');
+  var nm = $('nm').value.trim(); if (nm.length < 2) errs.push('Type your name.');
+  if (PAD.empty()) errs.push('Sign in the box with your finger.');
+  if (errs.length) return showErr(errs.join(' '));
+  $('err').classList.add('hide');
+  var b = $('go'); b.disabled = true; b.textContent = 'Saving…';
+  run('submitHandoff', { code: CODE, agreed: true, name: nm, signature: PAD.data(), balance: Math.max(0, D.order.balance) }).then(function(r){
+    if (!r || !r.ok) { b.disabled = false; b.textContent = 'Sign'; return showErr(((r && r.errors) || ['Something went wrong.']).join(' ')); }
+    D = r; render(); window.scrollTo(0, 0);
+  }).catch(function(){ b.disabled = false; b.textContent = 'Sign'; showErr('That didn\'t go through. Check your connection and tap again.'); });
+}
+
+function copyRow(box, label, value){
+  var r = el('div', 'copy'); var l = el('div'); l.appendChild(el('div', 'small', label)); l.appendChild(el('b', '', value)); r.appendChild(l);
+  var b = el('button', 'link', 'Copy'); b.type = 'button';
+  b.onclick = function(){
+    try { navigator.clipboard.writeText(value).then(function(){ b.textContent = 'Copied'; }, function(){ b.textContent = 'Press and hold to copy'; }); }
+    catch (e) { b.textContent = 'Press and hold to copy'; }
+  };
+  r.appendChild(b); box.appendChild(r);
+}
+
+function makePad(cv){
+  var ctx, drawing = false, any = false, last = null;
+  function size(){
+    var r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    cv.width = Math.max(1, Math.round(r.width * d)); cv.height = Math.max(1, Math.round(r.height * d));
+    ctx = cv.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1e1b24'; any = false;
+  }
+  size();
+  function pt(e){ var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  cv.addEventListener('pointerdown', function(e){ e.preventDefault(); drawing = true; last = pt(e); try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+  cv.addEventListener('pointermove', function(e){ if (!drawing) return; e.preventDefault(); var p = pt(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; any = true; });
+  ['pointerup', 'pointercancel'].forEach(function(n){ cv.addEventListener(n, function(){ drawing = false; }); });
+  return {
+    clear: function(){ size(); },
+    empty: function(){ return !any; },
+    data: function(){
+      var out = document.createElement('canvas'), w = 600, h = Math.max(1, Math.round(600 * cv.height / cv.width));
+      out.width = w; out.height = h;
+      var c = out.getContext('2d'); c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.drawImage(cv, 0, 0, w, h);
+      var s = out.toDataURL('image/png');
+      if (s.length > 45000) s = out.toDataURL('image/jpeg', 0.6);
+      if (s.length > 45000) s = out.toDataURL('image/jpeg', 0.4);
+      return s;
+    }
+  };
+}
+
+boot();
+</script>
+</body>
+</html>
